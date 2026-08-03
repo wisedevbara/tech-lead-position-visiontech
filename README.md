@@ -9,6 +9,38 @@ Express.js REST API, Vue.js + Ant Design Vue dashboard, and a .NET 8 Clean
 Architecture REST API + WebSocket service — all orchestrated with Docker Compose,
 fronted by an Nginx API gateway.
 
+This repository is the **assignment deliverable**. Per the brief, the solution
+incorporates the **best practices** applied during development ("Candidate can
+include any best practices they have in the solution upon completion") — see
+[Best Practices](#best-practices-implemented) below. A **review session will be
+arranged** for the candidate to walk through and explain the solution, and the
+demo runs on a **Unix-based operating system** (Linux / WSL2 + Docker) — the
+environment this stack was built and verified on.
+
+## Best Practices Implemented
+
+**Security**
+- Passwords hashed with scrypt; JWT (HS256, 45-minute expiry) + refresh tokens; CORS restricted to known origins.
+- No secrets in the repository: `.env` is git-ignored, only `.env.example` is tracked.
+- Backend container runs as a non-root user (`USER appuser`); authentication errors are logged and surfaced (no silent success).
+- Auth runtime hardened: DB connection via `KNEXFILE_PG` connection string, Keyv refresh-token keys normalized to strings (fixes numeric-id crash on login).
+
+**Reliability & Operations**
+- Docker Compose with `restart: unless-stopped`, healthchecks on every service, and `depends_on: service_healthy` startup ordering.
+- Network segmentation: `frontend-net`, `backend-net`, `db-net` — each tier can only reach the services it needs.
+- Structured JSON logs and health endpoints (`/api/healthcheck` backend, `/api/health` C#).
+
+**Data & Portability**
+- Versioned DB migrations + seed run automatically from the backend entrypoint (knex).
+- Fresh deployments bootstrap the C# tables via the postgres `docker-entrypoint-initdb.d` mount.
+- Database backup exports included in-repo (`db-backup/`) with documented restore steps.
+- Portable across Unix environments: Linux or WSL2 + Docker — no host toolchain required (Node/.NET/Postgres all run inside containers).
+
+**API Design & Testing**
+- Clean Architecture (.NET 8): Domain / Application / Infrastructure / Api layers; REST + WebSocket.
+- OpenAPI/Swagger available for the backend API (`/api/docs`).
+- Test suites: C# xUnit unit, integration, and API-integration test projects; frontend test setup.
+
 ## Architecture
 
 ```
