@@ -1,0 +1,24 @@
+# custom code area - DO NOT EDIT
+# NOTE: apps/* temporarily excluded by template; we need source committed for
+# the assignment repo, so apps/* is NOT ignored here anymore.
+#apps/*
+
+# build files and packages
+dist
+node_modules
+package-lock.json
+
+# Log files
+npm-debug.log*
+
+# apple stuff
+.DS_Store
+
+# Editor directories and files
+.idea
+.vscode
+
+# tests
+test-results
+playwright-report
+playwright/.cache

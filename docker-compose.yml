@@ -1,0 +1,192 @@
+version: '3.9'
+
+services:
+  # ─── PostgreSQL 17.8 Database ────────────────────────────────────────────────
+  postgres:
+    image: postgres:17.8
+    container_name: visiontech-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-visiontech}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-visiontech123}
+      POSTGRES_DB: ${POSTGRES_DB:-visiontech_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Fresh-volume init: creates the C# API tables (app_users, messages,
+      # websocket_connections) because the C# repo ships no EF migrations.
+      - ./scripts/csharp-api-schema.sql:/docker-entrypoint-initdb.d/10-csharp-api-schema.sql:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - db-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-visiontech} -d ${POSTGRES_DB:-visiontech_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ─── Redis Cache ─────────────────────────────────────────────────────────────
+  redis:
+    image: redis:8.6-alpine
+    container_name: visiontech-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Backend Express API (Node.js 24) ──────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        APP_NAME: sample-api
+        API_PORT: 3000
+        NODE_VERSION: 24
+    container_name: visiontech-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: postgres
+      DB_NAME: visiontech_db
+      DB_PASSWORD: visiontech123
+      DB_PORT: "5432"
+      DB_USER: visiontech
+      # Connection string consumed by StoreKnex at runtime (process.env.KNEXFILE_PG).
+      # The KNEXFILE_PG_CONNECTION_* prefixed vars below are NOT read by the app code.
+      KNEXFILE_PG: postgresql://visiontech:visiontech123@postgres:5432/visiontech_db?sslmode=disable&timezone=UTC
+      KNEXFILE_PG_CLIENT: pg
+      KNEXFILE_PG_CONNECTION_HOST: postgres
+      KNEXFILE_PG_CONNECTION_PORT: 5432
+      KNEXFILE_PG_CONNECTION_DATABASE: visiontech_db
+      KNEXFILE_PG_CONNECTION_USER: visiontech
+      KNEXFILE_PG_CONNECTION_PASSWORD: visiontech123
+      REDIS_CONFIG: redis://redis:6379
+      CORS_OPTIONS: '{"methods":"GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS","preflightContinue":false,"optionsSuccessStatus":204,"credentials":true,"origin":["http://localhost","http://localhost:8080","http://localhost:8090"]}'
+      JWT_JWT_ALG: HS256
+      JWT_JWT_EXPIRY_SEC: 45m
+      JWT_JWT_ISS: http://localhost:3000
+      JWT_JWT_AUD: http://localhost:8090
+      AUTH_USER_FIELD_LOGIN: email
+      AUTH_USER_FIELD_PASSWORD: password
+      AUTH_USER_FIELD_SALT: salt
+      AUTH_USER_FIELD_GAKEY: gaKey
+      AUTH_USER_FIELD_ID_FOR_JWT: id
+      AUTH_USER_FIELDS_JWT_PAYLOAD: email,roles
+      AUTH_USER_STORE: knex
+      AUTH_USER_STORE_NAME: users
+      JWT_SECRET: visiontech-super-secret-key-change-in-production-min-64-char-length
+      USE_OTP: ''
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    networks:
+      - backend-net
+      - db-net
+      - frontend-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ─── Frontend Vue.js (Vite) ─────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: visiontech-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost}
+      VITE_API_PORT: ${VITE_API_PORT:-3000}
+    ports:
+      - "8090:80"
+    networks:
+      - frontend-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ─── C# REST API (Clean Architecture) ──────────────────────────────────────
+  csharp-api:
+    build:
+      context: ./csharp-api
+      dockerfile: Dockerfile
+    container_name: visiontech-csharp-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: visiontech_db
+      DB_USER: visiontech
+      DB_PASSWORD: visiontech123
+      JWT_SECRET_KEY: visiontech-super-secret-key-change-in-production-min-64-char-length
+    ports:
+      - "8091:8080"
+    networks:
+      - frontend-net
+      - backend-net
+      - db-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ─── API Gateway / Reverse Proxy ───────────────────────────────────────────
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: visiontech-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./shared/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+      csharp-api:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+
+networks:
+  frontend-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
+  db-net:
+    driver: bridge
+
+volumes:
+  postgres_data:

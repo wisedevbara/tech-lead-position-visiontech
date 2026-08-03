@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AssemblyTitle>VisionTech Domain Layer</AssemblyTitle>
+    <Description>Domain entities, interfaces, and business rules for VisionTech API</Description>
+    <Authors>Hermes Fullstack Developer</Authors>
+    <Company>VisionTech</Company>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
