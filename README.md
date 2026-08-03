@@ -1,5 +1,9 @@
 # VisionTech Tech Lead Assignment
 
+> **Test project** — built to demonstrate skills and alignment for the
+> **Tech Lead position at VisionTech** (fullstack development, container
+> orchestration, REST + WebSocket APIs, and clean architecture).
+
 Complete Docker-based fullstack monorepo for the Tech Lead position at VisionTech:
 Express.js REST API, Vue.js + Ant Design Vue dashboard, and a .NET 8 Clean
 Architecture REST API + WebSocket service — all orchestrated with Docker Compose,
